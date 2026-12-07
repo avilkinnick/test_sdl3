@@ -432,6 +432,24 @@ int main(void)
         .pushConstantRangeCount = 0,
         .pPushConstantRanges = NULL
     };
+    VkPipelineRenderingCreateInfo rendering_ci = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
+        .pNext = NULL,
+        .colorAttachmentCount = 1,
+        .pColorAttachmentFormats = &format
+    };
+
+    // VkGraphicsPipelineCreateInfo pipeline_ci = {
+    //     .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
+    //     .pNext = &rendering_ci,
+    //     .flags = 0,
+    //     .stageCount = 2,
+    //     .pStages = shader_stages,
+    //     .pVertexInputState = &vertex_input_info,
+    //     .pInputAssemblyState = &input_assembly,
+    //     .pTessellationState = NULL,
+    //     .pViewportState = &viewport_state_ci
+    // }
 
     bool quit = false;
     while (!quit)
