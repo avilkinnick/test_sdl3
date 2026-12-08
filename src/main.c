@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <volk.h>
 
 #include <SDL3/SDL_events.h>
@@ -11,8 +12,31 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <vulkan/vulkan_core.h>
 
 #define MAX_FRAMES_IN_FLIGHT 2
+
+typedef struct Vertex
+{
+    float pos[2];
+    float color[3];
+} Vertex;
+
+static uint32_t find_memory_type(
+    uint32_t type_filter,
+    VkMemoryPropertyFlags properties,
+    VkPhysicalDeviceMemoryProperties *mem_properties)
+{
+    for (uint32_t i = 0; i < mem_properties->memoryTypeCount; ++i)
+    {
+        if ((type_filter & (1 << i)) && (mem_properties->memoryTypes[i].propertyFlags & properties) == properties)
+        {
+            return i;
+        }
+    }
+
+    exit(EXIT_FAILURE);
+}
 
 static void transition_image_layout(
     VkCommandBuffer command_buffer,
@@ -64,7 +88,8 @@ static void record_command_buffer(
     VkExtent2D extent,
     VkPipeline pipeline,
     VkViewport *viewport,
-    VkRect2D *scissor
+    VkRect2D *scissor,
+    VkBuffer *buffers
 )
 {
     VkCommandBufferBeginInfo begin_info = {
@@ -115,6 +140,8 @@ static void record_command_buffer(
     };
     vkCmdBeginRendering(command_buffer, &rendering_info);
     vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+    VkDeviceSize offset = 0;
+    vkCmdBindVertexBuffers(command_buffer, 0, 1, buffers, &offset);
     vkCmdSetViewport(command_buffer, 0, 1, viewport);
     vkCmdSetScissor(command_buffer, 0, 1, scissor);
     vkCmdDraw(command_buffer, 3, 1, 0, 0);
@@ -483,10 +510,86 @@ int main(void)
         .dynamicStateCount = 2,
         .pDynamicStates = dynamic_states
     };
+    VkVertexInputBindingDescription vi_bind_desc = {
+        .binding = 0,
+        .stride = sizeof(Vertex),
+        .inputRate = VK_VERTEX_INPUT_RATE_VERTEX
+    };
+    VkVertexInputAttributeDescription vi_attr_desc[2] = {
+        (VkVertexInputAttributeDescription){
+            .location = 0,
+            .binding = 0,
+            .format = VK_FORMAT_R32G32_SFLOAT,
+            .offset = offsetof(Vertex, pos)
+        },
+        (VkVertexInputAttributeDescription){
+            .location = 1,
+            .binding = 0,
+            .format = VK_FORMAT_R32G32B32_SFLOAT,
+            .offset = offsetof(Vertex, color)
+        }
+    };
     VkPipelineVertexInputStateCreateInfo vertex_input_info = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
-        .pNext = NULL
+        .pNext = NULL,
+        .flags = 0,
+        .vertexBindingDescriptionCount = 1,
+        .pVertexBindingDescriptions = &vi_bind_desc,
+        .vertexAttributeDescriptionCount = 2,
+        .pVertexAttributeDescriptions = vi_attr_desc
     };
+    Vertex vertices[] = {
+        (Vertex){
+            .pos = {0.0f, -0.5f},
+            .color = {1.0f, 1.0f, 0.0f}
+        },
+        (Vertex){
+            .pos = {0.5f, 0.5f},
+            .color = {0.0f, 1.0f, 0.0f}
+        },
+        (Vertex){
+            .pos = {-0.5f, 0.5f},
+            .color = {0.0f, 0.0f, 1.0f}
+        }
+    };
+    VkBufferCreateInfo buffer_info = {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .pNext = NULL,
+        .flags = 0,
+        .size = sizeof(Vertex) * 3,
+        .usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        .queueFamilyIndexCount = 0,
+        .pQueueFamilyIndices = NULL
+    };
+    VkBuffer vertex_buffer;
+    VkDeviceMemory vertex_memory;
+    if (vkCreateBuffer(device, &buffer_info, NULL, &vertex_buffer) != VK_SUCCESS)
+    {
+        return EXIT_FAILURE;
+    }
+
+    VkMemoryRequirements mem_requirements;
+    vkGetBufferMemoryRequirements(device, vertex_buffer, &mem_requirements);
+    VkPhysicalDeviceMemoryProperties mem_properties;
+    vkGetPhysicalDeviceMemoryProperties(phys_device, &mem_properties);
+    VkMemoryAllocateInfo memory_allocate_info = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .pNext = NULL,
+        .allocationSize = mem_requirements.size,
+        .memoryTypeIndex = find_memory_type(mem_requirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &mem_properties)
+    };
+    if (vkAllocateMemory(device, &memory_allocate_info, NULL, &vertex_memory) != VK_SUCCESS)
+    {
+        return EXIT_FAILURE;
+    }
+
+    vkBindBufferMemory(device, vertex_buffer, vertex_memory, 0);
+    void* data;
+    vkMapMemory(device, vertex_memory, 0, buffer_info.size, 0, &data);
+    memcpy(data, vertices, buffer_info.size);
+    vkUnmapMemory(device, vertex_memory);
+
     VkPipelineInputAssemblyStateCreateInfo input_assembly = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
         .pNext = NULL,
@@ -613,7 +716,7 @@ int main(void)
         .pNext = NULL,
         .commandPool = command_pool,
         .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-        .commandBufferCount = 2
+        .commandBufferCount = MAX_FRAMES_IN_FLIGHT
     };
     if (vkAllocateCommandBuffers(device, &command_buffer_alloc_info, command_buffers) != VK_SUCCESS)
     {
@@ -622,11 +725,18 @@ int main(void)
 
     VkSemaphore present_complete_semaphores[MAX_FRAMES_IN_FLIGHT];
     VkSemaphore render_finished_semaphores[MAX_FRAMES_IN_FLIGHT];
+    VkFence in_flight_fences[MAX_FRAMES_IN_FLIGHT];
 
     VkSemaphoreCreateInfo semaphore_create_info = {
         .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
         .pNext = NULL,
         .flags = 0
+    };
+
+    VkFenceCreateInfo fence_create_info = {
+        .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
+        .pNext = NULL,
+        .flags = VK_FENCE_CREATE_SIGNALED_BIT
     };
 
     for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i)
@@ -640,20 +750,15 @@ int main(void)
         {
             return EXIT_FAILURE;
         }
-    }
 
-    VkFence draw_fence;
-    VkFenceCreateInfo fence_create_info = {
-        .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
-        .pNext = NULL,
-        .flags = VK_FENCE_CREATE_SIGNALED_BIT
-    };
-    if (vkCreateFence(device, &fence_create_info, NULL, &draw_fence) != VK_SUCCESS)
-    {
-        return EXIT_FAILURE;
+        if (vkCreateFence(device, &fence_create_info, NULL, &in_flight_fences[i]) != VK_SUCCESS)
+        {
+            return EXIT_FAILURE;
+        }
     }
 
     bool quit = false;
+    uint32_t frame_index = 0;
     while (!quit)
     {
         SDL_Event event;
@@ -669,43 +774,44 @@ int main(void)
             }
         }
 
-        vkWaitForFences(device, 1, &draw_fence, VK_TRUE, UINT64_MAX);
-        vkResetFences(device, 1, &draw_fence);
+        vkWaitForFences(device, 1, &in_flight_fences[frame_index], VK_TRUE, UINT64_MAX);
+        vkResetFences(device, 1, &in_flight_fences[frame_index]);
         uint32_t image_index;
-        vkAcquireNextImageKHR(device, swapchain, UINT64_MAX, present_complete_semaphores[0], NULL, &image_index);
-        record_command_buffer(command_buffers[0], images, views, image_index, extent, graphics_pipeline, &viewport, &scissor);
+        vkAcquireNextImageKHR(device, swapchain, UINT64_MAX, present_complete_semaphores[frame_index], NULL, &image_index);
+        record_command_buffer(command_buffers[frame_index], images, views, image_index, extent, graphics_pipeline, &viewport, &scissor, &vertex_buffer);
         vkQueueWaitIdle(queue);
         VkPipelineStageFlags wait_destination_stage_mask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
         VkSubmitInfo submit_info = {
             .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
             .pNext = NULL,
             .waitSemaphoreCount = 1,
-            .pWaitSemaphores = &present_complete_semaphores[0],
+            .pWaitSemaphores = &present_complete_semaphores[frame_index],
             .pWaitDstStageMask = &wait_destination_stage_mask,
             .commandBufferCount = 1,
-            .pCommandBuffers = command_buffers,
+            .pCommandBuffers = &command_buffers[frame_index],
             .signalSemaphoreCount = 1,
-            .pSignalSemaphores = &render_finished_semaphores[0]
+            .pSignalSemaphores = &render_finished_semaphores[frame_index]
         };
-        vkQueueSubmit(queue, 1, &submit_info, draw_fence);
+        vkQueueSubmit(queue, 1, &submit_info, in_flight_fences[frame_index]);
         VkPresentInfoKHR present_info = {
             .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
             .pNext = NULL,
             .waitSemaphoreCount = 1,
-            .pWaitSemaphores = &render_finished_semaphores[0],
+            .pWaitSemaphores = &render_finished_semaphores[frame_index],
             .swapchainCount = 1,
             .pSwapchains = &swapchain,
             .pImageIndices = &image_index
         };
         vkQueuePresentKHR(queue, &present_info);
+        frame_index = (frame_index + 1) % MAX_FRAMES_IN_FLIGHT;
     }
     vkDeviceWaitIdle(device);
 
     result = EXIT_SUCCESS;
 
-    vkDestroyFence(device, draw_fence, NULL);
     for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i)
     {
+        vkDestroyFence(device, in_flight_fences[i], NULL);
         vkDestroySemaphore(device, render_finished_semaphores[i], NULL);
         vkDestroySemaphore(device, present_complete_semaphores[i], NULL);
     }
@@ -713,6 +819,8 @@ int main(void)
     vkDestroyCommandPool(device, command_pool, NULL);
     vkDestroyPipeline(device, graphics_pipeline, NULL);
     vkDestroyPipelineLayout(device, pipeline_layout, NULL);
+    vkFreeMemory(device, vertex_memory, NULL);
+    vkDestroyBuffer(device, vertex_buffer, NULL);
     for (uint32_t i = 0; i < img_count; ++i)
     {
         vkDestroyImageView(device, views[i], NULL);
