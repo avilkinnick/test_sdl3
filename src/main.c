@@ -11,9 +11,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdlib.h>
-#include <vulkan/vulkan_core.h>
-// #include <vulkan/vk_platform.h>
-// #include <vulkan/vulkan_core.h>
+
+#define MAX_FRAMES_IN_FLIGHT 2
 
 static void transition_image_layout(
     VkCommandBuffer command_buffer,
@@ -76,8 +75,10 @@ static void record_command_buffer(
     };
     vkBeginCommandBuffer(command_buffer, &begin_info);
     transition_image_layout(
-        command_buffer, images, image_index, VK_IMAGE_LAYOUT_UNDEFINED,
-        VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0,
+        command_buffer, images, image_index,
+        VK_IMAGE_LAYOUT_UNDEFINED,
+        VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        0,
         VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
         VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
         VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT
@@ -118,6 +119,15 @@ static void record_command_buffer(
     vkCmdSetScissor(command_buffer, 0, 1, scissor);
     vkCmdDraw(command_buffer, 3, 1, 0, 0);
     vkCmdEndRendering(command_buffer);
+    transition_image_layout(
+        command_buffer, images, image_index,
+        VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+        VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+        0,
+        VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+        VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT
+    );
     vkEndCommandBuffer(command_buffer);
 }
 
@@ -128,6 +138,9 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL debug_callback(
     void *pUserData
 )
 {
+    (void)messageTypes;
+    (void)pUserData;
+
     if (messageSeverity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT)
         printf("V ");
     if (messageSeverity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT)
@@ -594,34 +607,39 @@ int main(void)
     {
         return EXIT_FAILURE;
     }
-    VkCommandBuffer command_buffer;
+    VkCommandBuffer command_buffers[MAX_FRAMES_IN_FLIGHT];
     VkCommandBufferAllocateInfo command_buffer_alloc_info = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
         .pNext = NULL,
         .commandPool = command_pool,
         .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-        .commandBufferCount = 1
+        .commandBufferCount = 2
     };
-    if (vkAllocateCommandBuffers(device, &command_buffer_alloc_info, &command_buffer) != VK_SUCCESS)
+    if (vkAllocateCommandBuffers(device, &command_buffer_alloc_info, command_buffers) != VK_SUCCESS)
     {
         return EXIT_FAILURE;
     }
 
-    VkSemaphore present_complete_semaphore;
+    VkSemaphore present_complete_semaphores[MAX_FRAMES_IN_FLIGHT];
+    VkSemaphore render_finished_semaphores[MAX_FRAMES_IN_FLIGHT];
+
     VkSemaphoreCreateInfo semaphore_create_info = {
         .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
         .pNext = NULL,
         .flags = 0
     };
-    if (vkCreateSemaphore(device, &semaphore_create_info, NULL, &present_complete_semaphore) != VK_SUCCESS)
-    {
-        return EXIT_FAILURE;
-    }
 
-    VkSemaphore render_finished_semaphore;
-    if (vkCreateSemaphore(device, &semaphore_create_info, NULL, &render_finished_semaphore) != VK_SUCCESS)
+    for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i)
     {
-        return EXIT_FAILURE;
+        if (vkCreateSemaphore(device, &semaphore_create_info, NULL, &present_complete_semaphores[i]) != VK_SUCCESS)
+        {
+            return EXIT_FAILURE;
+        }
+
+        if (vkCreateSemaphore(device, &semaphore_create_info, NULL, &render_finished_semaphores[i]) != VK_SUCCESS)
+        {
+            return EXIT_FAILURE;
+        }
     }
 
     VkFence draw_fence;
@@ -650,14 +668,48 @@ int main(void)
                 quit = true;
             }
         }
+
+        vkWaitForFences(device, 1, &draw_fence, VK_TRUE, UINT64_MAX);
+        vkResetFences(device, 1, &draw_fence);
+        uint32_t image_index;
+        vkAcquireNextImageKHR(device, swapchain, UINT64_MAX, present_complete_semaphores[0], NULL, &image_index);
+        record_command_buffer(command_buffers[0], images, views, image_index, extent, graphics_pipeline, &viewport, &scissor);
+        vkQueueWaitIdle(queue);
+        VkPipelineStageFlags wait_destination_stage_mask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+        VkSubmitInfo submit_info = {
+            .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+            .pNext = NULL,
+            .waitSemaphoreCount = 1,
+            .pWaitSemaphores = &present_complete_semaphores[0],
+            .pWaitDstStageMask = &wait_destination_stage_mask,
+            .commandBufferCount = 1,
+            .pCommandBuffers = command_buffers,
+            .signalSemaphoreCount = 1,
+            .pSignalSemaphores = &render_finished_semaphores[0]
+        };
+        vkQueueSubmit(queue, 1, &submit_info, draw_fence);
+        VkPresentInfoKHR present_info = {
+            .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
+            .pNext = NULL,
+            .waitSemaphoreCount = 1,
+            .pWaitSemaphores = &render_finished_semaphores[0],
+            .swapchainCount = 1,
+            .pSwapchains = &swapchain,
+            .pImageIndices = &image_index
+        };
+        vkQueuePresentKHR(queue, &present_info);
     }
+    vkDeviceWaitIdle(device);
 
     result = EXIT_SUCCESS;
 
     vkDestroyFence(device, draw_fence, NULL);
-    vkDestroySemaphore(device, render_finished_semaphore, NULL);
-    vkDestroySemaphore(device, present_complete_semaphore, NULL);
-    vkFreeCommandBuffers(device, command_pool, 1, &command_buffer);
+    for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; ++i)
+    {
+        vkDestroySemaphore(device, render_finished_semaphores[i], NULL);
+        vkDestroySemaphore(device, present_complete_semaphores[i], NULL);
+    }
+    vkFreeCommandBuffers(device, command_pool, 2, command_buffers);
     vkDestroyCommandPool(device, command_pool, NULL);
     vkDestroyPipeline(device, graphics_pipeline, NULL);
     vkDestroyPipelineLayout(device, pipeline_layout, NULL);
