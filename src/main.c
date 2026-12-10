@@ -1,3 +1,4 @@
+#include "test_sdl3/Application.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -25,11 +26,18 @@ typedef struct Vertex
 static uint32_t find_memory_type(
     uint32_t type_filter,
     VkMemoryPropertyFlags properties,
-    VkPhysicalDeviceMemoryProperties *mem_properties)
+    VkPhysicalDeviceMemoryProperties *mem_properties
+)
 {
     for (uint32_t i = 0; i < mem_properties->memoryTypeCount; ++i)
     {
-        if ((type_filter & (1 << i)) && (mem_properties->memoryTypes[i].propertyFlags & properties) == properties)
+        const VkMemoryPropertyFlags property_flags =
+            mem_properties->memoryTypes[i].propertyFlags;
+
+        if (
+            (type_filter & (1 << i)) &&
+            ((property_flags & properties) == properties)
+        )
         {
             return i;
         }
@@ -182,6 +190,11 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL debug_callback(
 
 int main(void)
 {
+    Application application = {0};
+    if (application_init(&application))
+        application_destroy(&application);
+    return 0;
+
     int result = EXIT_FAILURE;
 
     SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS);
@@ -315,16 +328,20 @@ int main(void)
     VkPhysicalDeviceFeatures features;
     vkGetPhysicalDeviceFeatures(phys_device, &features);
 
-    VkPhysicalDeviceVulkan13Features f13 = {0};
-    f13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+    VkPhysicalDeviceVulkan13Features f13 = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
+        .pNext = NULL
+    };
 
-    VkPhysicalDeviceVulkan11Features f11 = {0};
-    f11.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
-    f11.pNext = &f13;
+    VkPhysicalDeviceVulkan11Features f11 = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
+        .pNext = &f13
+    };
 
-    VkPhysicalDeviceFeatures2 features2;
-    features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-    features2.pNext = &f11;
+    VkPhysicalDeviceFeatures2 features2 = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+        .pNext = &f11
+    };
     vkGetPhysicalDeviceFeatures2(phys_device, &features2);
 
     VkDeviceCreateInfo dev_ci = {
@@ -366,11 +383,6 @@ int main(void)
 
     VkSurfaceFormatKHR *formats = malloc(sizeof(VkSurfaceFormatKHR) * formats_num);
     vkGetPhysicalDeviceSurfaceFormatsKHR(phys_device, surface, &formats_num, formats);
-
-    for (uint32_t i = 0; i < formats_num; ++i)
-    {
-        // printf("%d\n", formats[i].format);
-    }
 
     VkExtent2D extent = capab.currentExtent;
     if (extent.width == UINT32_MAX)

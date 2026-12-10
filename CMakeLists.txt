@@ -14,6 +14,7 @@ add_executable(test-sdl3)
 
 target_sources(test-sdl3
     PRIVATE
+        src/Application.c
         src/main.c
 
     PRIVATE
@@ -21,6 +22,7 @@ target_sources(test-sdl3
         BASE_DIRS
             include
         FILES
+            include/test_sdl3/Application.h
 )
 
 target_link_libraries(test-sdl3 PRIVATE
