@@ -142,11 +142,19 @@ bool application_get_available_vulkan_instance_layer_names(
         &application->vk_available_instance_layer_names;
 
     assert(*available_layer_names == NULL);
+    assert(application->vk_available_instance_layer_count == 0);
 
     vkEnumerateInstanceLayerProperties(
         &layer_count,
         NULL
     );
+
+    if (layer_count == 0)
+    {
+        puts("Could not find Vulkan layers");
+        result = true;
+        goto cleanup;
+    }
 
     layer_properties = malloc(sizeof(VkLayerProperties) * layer_count);
     if (layer_properties == NULL)
