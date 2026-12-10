@@ -80,7 +80,10 @@ void application_destroy(Application *const application)
     application->vk_physical_devices = NULL;
 
 #ifdef TEST_SDL3_DEBUG
-    if (vkDestroyDebugUtilsMessengerEXT != NULL)
+    if (
+        (vkDestroyDebugUtilsMessengerEXT != NULL) &&
+        (application->vk_instance != VK_NULL_HANDLE)
+    )
     {
         vkDestroyDebugUtilsMessengerEXT(
             application->vk_instance,

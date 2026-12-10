@@ -190,20 +190,11 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL debug_callback(
 
 int main(void)
 {
-    Application application = {0};
-    if (application_init(&application))
-        application_destroy(&application);
-    return 0;
-
     int result = EXIT_FAILURE;
 
-    SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS);
-    SDL_Vulkan_LoadLibrary(NULL);
-    SDL_Window *window = SDL_CreateWindow(
-        "Learn Vulkan", 800, 600, SDL_WINDOW_VULKAN
-    );
+    Application application = {0};
+    application_init(&application);
 
-    volkInitialize();
     uint32_t ext_count = 3;
     // const char *const *extensions = SDL_Vulkan_GetInstanceExtensions(&ext_count);
     const char *const extensions[] = {VK_KHR_SURFACE_EXTENSION_NAME, "VK_KHR_wayland_surface", VK_EXT_DEBUG_UTILS_EXTENSION_NAME};
@@ -369,7 +360,7 @@ int main(void)
     vkGetDeviceQueue(device, 0, 0, &queue);
 
     VkSurfaceKHR surface;
-    if (!SDL_Vulkan_CreateSurface(window, instance, NULL, &surface))
+    if (!SDL_Vulkan_CreateSurface(application.window, instance, NULL, &surface))
     {
         return EXIT_FAILURE;
     }
@@ -390,7 +381,7 @@ int main(void)
 
     }
     int width, height;
-    SDL_GetWindowSize(window, &width, &height);
+    SDL_GetWindowSize(application.window, &width, &height);
 
     if ((uint32_t)width < capab.minImageExtent.width)
         width = capab.minImageExtent.width;
@@ -849,8 +840,6 @@ int main(void)
     free(phys_devices);
     vkDestroyDebugUtilsMessengerEXT(instance, messenger, NULL);
     vkDestroyInstance(instance, NULL);
-    SDL_DestroyWindow(window);
-    SDL_Vulkan_UnloadLibrary();
-    SDL_Quit();
+    application_destroy(&application);
     return result;
 }
