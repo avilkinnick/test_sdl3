@@ -31,6 +31,7 @@ typedef struct Application
     uint32_t vk_enabled_instance_layer_count;
     VkExtensionName *vk_enabled_instance_extension_names;
     uint32_t vk_enabled_instance_extension_count;
+    VkLayerName *vk_extension_providers;
 
     VkInstance vk_instance;
 #ifdef TEST_SDL3_DEBUG

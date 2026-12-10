@@ -14,8 +14,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-static bool application_get_available_vulkan_instance_layer_names(
+static bool application_get_available_vulkan_instance_layers(
     Application *const application
+);
+
+static void application_print_available_vulkan_instance_layers(
+    const Application *const application
 );
 
 bool application_init(Application *const application)
@@ -57,24 +61,13 @@ bool application_init(Application *const application)
         return false;
     }
 
-    if (!application_get_available_vulkan_instance_layer_names(application))
+    if (!application_get_available_vulkan_instance_layers(application))
     {
         application_destroy(application);
         return false;
     }
 
-    puts("Available Vulkan instance layers:");
-    for (
-        uint32_t i = 0;
-        i < application->vk_available_instance_layer_count;
-        ++i
-    )
-    {
-        printf(
-            "    %s\n",
-            application->vk_available_instance_layer_names[i]
-        );
-    }
+    application_print_available_vulkan_instance_layers(application);
 
     return true;
 }
@@ -103,6 +96,9 @@ void application_destroy(Application *const application)
         vkDestroyInstance(application->vk_instance, NULL);
         application->vk_instance = VK_NULL_HANDLE;
     }
+
+    free(application->vk_extension_providers);
+    application->vk_extension_providers = NULL;
 
     application->vk_enabled_instance_extension_count = 0;
     free(application->vk_enabled_instance_extension_names);
@@ -143,7 +139,7 @@ void application_destroy(Application *const application)
     SDL_Quit();
 }
 
-bool application_get_available_vulkan_instance_layer_names(
+bool application_get_available_vulkan_instance_layers(
     Application *const application
 )
 {
@@ -153,9 +149,11 @@ bool application_get_available_vulkan_instance_layer_names(
     VkLayerProperties *layer_properties = NULL;
     VkLayerName **const available_layer_names =
         &application->vk_available_instance_layer_names;
+    uint32_t *available_layer_count =
+        &application->vk_available_instance_layer_count;
 
     assert(*available_layer_names == NULL);
-    assert(application->vk_available_instance_layer_count == 0);
+    assert(*available_layer_count == 0);
 
     vkEnumerateInstanceLayerProperties(
         &layer_count,
@@ -164,7 +162,7 @@ bool application_get_available_vulkan_instance_layer_names(
 
     if (layer_count == 0)
     {
-        puts("Could not find Vulkan layers");
+        puts("Could not find available Vulkan instance layers");
         result = true;
         goto cleanup;
     }
@@ -204,7 +202,7 @@ bool application_get_available_vulkan_instance_layer_names(
         );
     }
 
-    application->vk_available_instance_layer_count = layer_count;
+    *available_layer_count = layer_count;
 
     result = true;
 
@@ -213,4 +211,20 @@ cleanup:
     layer_properties = NULL;
 
     return result;
+}
+
+void application_print_available_vulkan_instance_layers(
+    const Application *const application
+)
+{
+    const uint32_t layer_count =
+        application->vk_available_instance_layer_count;
+    const VkLayerName *const layer_names =
+        application->vk_available_instance_layer_names;
+
+    puts("Available Vulkan instance layers:");
+    for (uint32_t i = 0; i < layer_count; ++i)
+    {
+        printf("    %s\n", layer_names[i]);
+    }
 }
