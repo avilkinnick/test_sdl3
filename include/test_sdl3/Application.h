@@ -15,11 +15,20 @@ typedef struct Application
     bool is_vulkan_loader_library_loaded;
     SDL_Window *window;
 
-    const char **vk_instance_layers;
-    uint32_t vk_instance_layer_count;
+    char (*vk_available_instance_layers)[VK_MAX_EXTENSION_NAME_SIZE];
+    uint32_t vk_available_instance_layer_count;
+    char (*vk_available_instance_extensions)[VK_MAX_EXTENSION_NAME_SIZE];
+    uint32_t vk_available_instance_extension_count;
 
-    const char **vk_instance_extensions;
-    uint32_t vk_instance_extension_count;
+    char (*vk_required_instance_layers)[VK_MAX_EXTENSION_NAME_SIZE];
+    uint32_t vk_required_instance_layer_count;
+    char (*vk_required_instance_extensions)[VK_MAX_EXTENSION_NAME_SIZE];
+    uint32_t vk_required_instance_extension_count;
+
+    char (*vk_enabled_instance_layers)[VK_MAX_EXTENSION_NAME_SIZE];
+    uint32_t vk_enabled_instance_layer_count;
+    char (*vk_enabled_instance_extensions)[VK_MAX_EXTENSION_NAME_SIZE];
+    uint32_t vk_enabled_instance_extension_count;
 
     VkInstance vk_instance;
 #ifdef TEST_SDL3_DEBUG
