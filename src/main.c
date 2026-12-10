@@ -1,3 +1,4 @@
+#include "cgltf.h"
 #include "test_sdl3/Application.h"
 #include <stdint.h>
 #include <stdio.h>
@@ -194,6 +195,16 @@ int main(void)
 
     Application application = {0};
     application_init(&application);
+
+    cgltf_options gltf_options = {0};
+    cgltf_data *gltf_data = NULL;
+    cgltf_result gltf_result = cgltf_parse_file(&gltf_options, "./models/VL60k-1737.gltf", &gltf_data);
+    if (gltf_result != cgltf_result_success)
+    {
+        return EXIT_FAILURE;
+    }
+
+    cgltf_free(gltf_data);
 
     uint32_t ext_count = 3;
     // const char *const *extensions = SDL_Vulkan_GetInstanceExtensions(&ext_count);

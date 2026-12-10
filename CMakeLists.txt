@@ -15,6 +15,7 @@ add_executable(test-sdl3)
 target_sources(test-sdl3
     PRIVATE
         src/Application.c
+        src/cgltf.c
         src/main.c
 
     PRIVATE
@@ -23,6 +24,7 @@ target_sources(test-sdl3
             include
         FILES
             include/test_sdl3/Application.h
+            include/cgltf.h
 )
 
 target_link_libraries(test-sdl3 PRIVATE
