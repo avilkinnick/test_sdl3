@@ -9,25 +9,27 @@
 #define TEST_SDL3_DEBUG
 
 typedef struct SDL_Window SDL_Window;
+typedef char VkExtensionName[VK_MAX_EXTENSION_NAME_SIZE];
+typedef char VkLayerName[VK_MAX_EXTENSION_NAME_SIZE];
 
 typedef struct Application
 {
     bool is_vulkan_loader_library_loaded;
     SDL_Window *window;
 
-    char (*vk_available_instance_layers)[VK_MAX_EXTENSION_NAME_SIZE];
+    VkLayerName *vk_available_instance_layer_names;
     uint32_t vk_available_instance_layer_count;
-    char (*vk_available_instance_extensions)[VK_MAX_EXTENSION_NAME_SIZE];
+    VkExtensionName *vk_available_instance_extension_names;
     uint32_t vk_available_instance_extension_count;
 
-    char (*vk_required_instance_layers)[VK_MAX_EXTENSION_NAME_SIZE];
+    VkLayerName *vk_required_instance_layer_names;
     uint32_t vk_required_instance_layer_count;
-    char (*vk_required_instance_extensions)[VK_MAX_EXTENSION_NAME_SIZE];
+    VkExtensionName *vk_required_instance_extension_names;
     uint32_t vk_required_instance_extension_count;
 
-    char (*vk_enabled_instance_layers)[VK_MAX_EXTENSION_NAME_SIZE];
+    VkLayerName *vk_enabled_instance_layer_names;
     uint32_t vk_enabled_instance_layer_count;
-    char (*vk_enabled_instance_extensions)[VK_MAX_EXTENSION_NAME_SIZE];
+    VkExtensionName *vk_enabled_instance_extension_names;
     uint32_t vk_enabled_instance_extension_count;
 
     VkInstance vk_instance;
