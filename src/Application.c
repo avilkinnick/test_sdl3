@@ -63,6 +63,19 @@ bool application_init(Application *const application)
         return false;
     }
 
+    puts("Available Vulkan instance layers:");
+    for (
+        uint32_t i = 0;
+        i < application->vk_available_instance_layer_count;
+        ++i
+    )
+    {
+        printf(
+            "    %s\n",
+            application->vk_available_instance_layer_names[i]
+        );
+    }
+
     return true;
 }
 
